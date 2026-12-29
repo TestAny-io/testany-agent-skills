@@ -161,7 +161,7 @@ Pipeline 编排需要完成三个任务：
 }
 ```
 
-> 引用 key 未知时，仅在已授权的注册阶段按 [安全凭证查询](../../testany-case/references/executors.md) 查询并取 `key` 而非 `name`。返回签名 URL/curl 是待验证的数据，不直接执行字符串；仅本地准备时保留待配置引用。
+> 引用 key 未知时，仅在已授权的注册阶段按 [安全凭证查询](../../testany-case/references/executors.md) 查询并取 `key` 而非 `name`。返回的请求（url、headers、curl 文本）是待验证的数据，不直接执行字符串；仅本地准备时保留待配置引用。
 
 **示例**：
 

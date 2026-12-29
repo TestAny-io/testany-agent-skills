@@ -216,6 +216,47 @@ class SafeLogTests(unittest.TestCase):
         self.assertEqual(offline['message'],'The runtime you selected tr1 is currently out of service')
         self.assertEqual(self.failed_fetch('view',403,b'{"error_code":"authorization_denied","detail":"FAKE_TOKEN"}')['error_code'],'authorization_denied')
 
+    def test_unreachable_is_never_called_nothing(self):
+        error = self.module.FetchError(reason='unreachable')
+        for path in ('/api/v2/logproxy/view','/api/v2/logproxy/artifacts'):
+            text = self.module.meaning(error, path)
+            self.assertIn("can't reach the runtime", text)
+            self.assertIn("don't say that there is nothing", text)
+            self.assertNotIn('There is no log', text)
+
+    def test_connection_lost_during_download_is_a_cut_off(self):
+        class Dropped(Response):
+            def read1(self, size=-1):
+                raise ConnectionResetError('FAKE_SIGNATURE')
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build:
+            build.return_value.open.return_value = Dropped(b'')
+            output = Path(directory)/'out'
+            with self.assertRaises(self.module.FetchError) as error:
+                self.module.download(self.parse({'url':URL}), output)
+            self.assertEqual(error.exception.reason,'cut_off')
+            self.assertIn('cut off', self.module.meaning(error.exception, '/api/v2/logproxy/view'))
+            self.assertFalse(output.exists())
+
+    def test_file_is_closed_before_it_is_removed(self):
+        closed, remove, opened = [], self.module.os.unlink, self.module.open_private
+        handles = []
+        def open_and_keep(path):
+            handles.append(opened(path))
+            return handles[-1]
+        def windows_like_unlink(path):
+            closed.append(handles[-1].closed)
+            remove(path)
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build, \
+                patch.object(self.module,'open_private',open_and_keep), patch.object(self.module.os,'unlink',windows_like_unlink):
+            build.return_value.open.side_effect = OSError('down')
+            with self.assertRaises(ValueError):
+                self.module.download(self.parse({'url':URL}), Path(directory)/'out')
+        self.assertEqual(closed,[True])
+
+    def test_missing_log_code_is_matched_in_any_case(self):
+        error = self.module.FetchError(404,'EXECUTION_LOG_NOT_FOUND',reason='status')
+        self.assertIn('There is no log', self.module.meaning(error,'/api/v2/logproxy/view'))
+
     def test_short_body_is_not_success_and_leaves_no_file(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build:
             response = Response(b'half')

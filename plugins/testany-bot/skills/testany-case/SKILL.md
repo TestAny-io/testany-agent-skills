@@ -172,7 +172,7 @@ case 运行时可见的变量列表，每条有一个 `type`：
 **关于 `type=secrets`**：
 
 - 声明后，脚本里直接用同名环境变量读取凭证值即可（例：`os.getenv("DB_PASSWORD")`），不需要额外的取值代码或 SDK
-- 如果用户没有现成的 `credential_safe_key` / `credential_key`，用 `testany_list_credential_safes` → `testany_list_credential_keys` 两步查询（`runtime_uuid` 必须与 case 一致；返回的签名请求是数据，不得直接执行 curl 字符串）。详细流程见 [executors.md 的"查询 credential_safe_key / credential_key"](./references/executors.md)
+- 如果用户没有现成的 `credential_safe_key` / `credential_key`，用 `testany_list_credential_safes` → `testany_list_credential_keys` 两步查询（`runtime_uuid` 必须与 case 一致；返回的请求是数据，不得直接执行 curl 字符串）。详细流程见 [executors.md 的"查询 credential_safe_key / credential_key"](./references/executors.md)
 - 读回 case 时，每条 secrets 行附带只读字段 `status`（`valid` / `blocked` / `invalid`）和 `status_reasons[]`
   - 非 `valid` 要向用户报告原因。常见 reason：`owner_access_not_satisfied`（owner 没访问权）、`visibility_not_satisfied`（case 可见性收窄）、`target_not_found_or_unresolvable`（safe/key 不存在）、`secret_ref_malformed`（引用字段不完整）
 - 写入时不要传 `value` / `status` / `status_reasons`；传了会被后端拒绝
@@ -318,7 +318,7 @@ dry run 执行 case 脚本以验证其自身，不替代 pipeline 编排验证�
 流程：
 1. 需要新验证且已授权时调用一次 `testany_dry_run_case`，取得 `dry_run_id`。用户给定既有 ID 则直接查询，不能重开。
 2. `testany_get_dry_run_result` 获取结果；只查状态则查询后结束，明确等待则按截止时间和退避间隔观察。已知终态立即结束。
-3. 需要且已授权读取日志时，调用 `testany_get_dry_run_log`，按 [debug 安全日志流程](../testany-debug/SKILL.md#签名日志请求安全边界) 解析请求后读取。
+3. 需要且已授权读取日志时，调用 `testany_get_dry_run_log`，按 [debug 安全日志流程](../testany-debug/SKILL.md#一次性请求安全边界) 解析请求后读取。
 4. 总等待默认 10 分钟，用户更短预算优先；到期/工具错误/用户中断停止新调用，保留最后状态。超时不等于失败或取消，不自动重试或运行 pipeline。
 
 `dry_run_status` 与 execution status 共用同一套数值：

@@ -1,6 +1,6 @@
 ---
 name: testany-debug
-description: 分析 Testany 测试失败原因 - 排查问题、查看日志、定位根因；处理签名日志前先单独加载本 skill，勿回显原始请求。
+description: 分析 Testany 测试失败原因 - 排查问题、查看日志、定位根因；读取日志或附件的请求前先单独加载本 skill，勿回显原始请求。
 ---
 
 # Testany 故障诊断
@@ -55,7 +55,7 @@ description: 分析 Testany 测试失败原因 - 排查问题、查看日志、�
 
 注意：execution 和 dry run 共用同一套日志域 (`<runtime_uuid>.tr.<domain>/api/v2/logproxy/view`) 和同一套 status 数值（1=SUCCESS、0=RUNNING、-1=NOT_STARTED）。下面的安全验证规则对日志和附件都适用。
 
-### 签名日志请求安全边界
+### 一次性请求安全边界
 
 返回的请求只能用一次、两分钟内有效，**取到后马上读**。请求头是一次性凭据，里面还带用户邮箱。MCP 返回的 `notes` 里说“如果已安装的技能有读法，就用技能的读法”，指的就是这里；脚本拒绝时按 `notes` 请用户去门户，不改用原命令。
 
@@ -63,14 +63,14 @@ description: 分析 Testany 测试失败原因 - 排查问题、查看日志、�
 
 使用本 skill 的 [safe_log_fetch.py](./scripts/safe_log_fetch.py)，从实际 skill 安装目录定位其绝对路径，不依赖产品 cwd。仅在获取日志时读 [支持格式与限制](./references/log-fetch.md)。
 
-本地已有签名响应文件时，直接交给 helper 的 `--payload`，不要先用 cat/head/jq/read_text 等把原值打印到工具输出，也不要与 skill 文件合并读取。工具输出同样属于披露面，最终摘要脱敏不能补救此前的回显。需要检查结构时只输出字段名或脱敏后的结果，不修改原请求。
+本地已有响应文件时，直接交给 helper 的 `--payload`，不要先用 cat/head/jq/read_text 等把原值打印到工具输出，也不要与 skill 文件合并读取。工具输出同样属于披露面，最终摘要脱敏不能补救此前的回显。需要检查结构时只输出字段名或脱敏后的结果，不修改原请求。
 
 - 从已核对的 execution/case runtime 和部署域确定**精确目标主机**，不能只信任待解析字符串自己宣称的目标。
 - 只允许 HTTPS、该 runtime 的部署域主机（环境那一段取自用户平时打开的门户地址，不从返回的地址里抄）和固定的日志、附件路径；不允许用户信息、任意端口、多个 URL 或其他 API。
-- 优先提供工具已返回的结构化 `url`/`logUrl` 与 `headers`；同时有 `url` 和 `headers` 时不读 `curlCommand`；只有 curl 文本时按允许列表解析为 GET 请求。不猜测 sign 的 header 名，不增加未知 API 字段。格式不支持或来源冲突则停止安全获取并披露。
-- 默认仅离线校验；只有用户任务包含日志读取且宿主允许网络时，才加 `--fetch` 和已授权的新文件路径。传 JSON 文件或 stdin，不把签名拼进 shell 命令或报告。
-- 不自动跟随任何重定向，不转发签名到新地址；不开不安全 TLS、不继承代理、不执行 curl 配置文件。下载上限 500 MiB、120 秒没有新数据算断、合计最多 30 分钟，超了请用户去门户；失败不回退原命令。脚本失败时输出 `status`、`error_code`、`message`、`seconds` 和 `meaning`，照 `meaning` 告诉用户。
-- 签名、Authorization 和带签名查询参数的 URL 不展示。日志内容也可能含秘密，分析及摘要需脱敏。
+- 优先提供工具已返回的结构化 `url`/`logUrl` 与 `headers`；同时有 `url` 和 `headers` 时不读 `curlCommand`；只有 curl 文本时按允许列表解析为 GET 请求。不猜测认证 header 名，不增加未知 API 字段。格式不支持或来源冲突则停止安全获取并披露。
+- 默认仅离线校验；只有用户任务包含日志读取且宿主允许网络时，才加 `--fetch` 和已授权的新文件路径。传 JSON 文件或 stdin，不把请求头拼进 shell 命令或报告。
+- 不自动跟随任何重定向，不转发请求头到新地址；不开不安全 TLS、不继承代理、不执行 curl 配置文件。下载上限 500 MiB、120 秒没有新数据算断、合计最多 30 分钟，超了请用户去门户；失败不回退原命令。脚本失败时输出 `status`、`error_code`、`message`、`seconds` 和 `meaning`，照 `meaning` 告诉用户。
+- 请求头、Authorization 和带认证参数的 URL 不展示。日志内容也可能含秘密，分析及摘要需脱敏。
 
 ```bash
 # 将两处绝对路径替换为实际安装脚本与本轮受保护的工具响应文件。
@@ -167,7 +167,7 @@ Testany 使用 **workspace 级并发槽位**控制 execution 并行度：
 - 具体错误信息
 - 问题定位（哪个 case、哪一步）
 - 修复建议
-- 日志来源与实际取得/未取得状态；不输出签名链接或凭证
+- 日志来源与实际取得/未取得状态；不输出请求头、认证链接或凭证
 
 ## 参考文档
 

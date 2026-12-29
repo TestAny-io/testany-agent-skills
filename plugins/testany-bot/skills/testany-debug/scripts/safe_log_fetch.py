@@ -258,12 +258,14 @@ def open_private(path):
 
 def download(request, path):
     """Stream into a new private file; a failed download leaves nothing behind."""
-    with open_private(path) as output:
-        try:
+    output = open_private(path)
+    try:
+        with output:
             return fetch_bytes(request, sink=output)
-        except BaseException:
-            os.unlink(path)
-            raise
+    except BaseException:
+        # Closed first: Windows cannot delete an open file.
+        os.unlink(path)
+        raise
 
 
 def main():
