@@ -38,7 +38,7 @@ argument-hint: "[execution_key / pipeline_key / 操作]，如：查看 Y2K-0601-
 - 轮询等待 execution 进入终态
 - 取消尚未开始的 execution
 - 汇总执行结果并决定是否转给 `testany-debug`
-- 在需要时获取 execution case 详情与日志签名入口
+- 在需要时获取 execution case 详情与日志请求
 
 ---
 
@@ -54,7 +54,7 @@ argument-hint: "[execution_key / pipeline_key / 操作]，如：查看 Y2K-0601-
 | 获取工作空间执行状态汇总 | Read | `testany_get_workspace_execution_status` |
 | 获取可筛选状态值 | Read | `testany_filter_execution_status` |
 | 获取有执行记录的 pipelines | Read | `testany_filter_execution_pipelines` |
-| 获取日志签名 | Read | `testany_log_sign` |
+| 获取日志请求 | Read | `testany_log_sign` |
 
 ---
 

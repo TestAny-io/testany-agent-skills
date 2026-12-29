@@ -33,7 +33,7 @@ class EdgeTests(unittest.TestCase):
                 self.assertNotIn('FAKE_SIGNATURE',str(error.exception))
 
     def test_observation_budget_expires_after_read(self):
-        with patch.object(self.module.urllib.request,'build_opener') as build, patch.object(self.module.time,'monotonic',side_effect=[0,0,31]):
+        with patch.object(self.module.urllib.request,'build_opener') as build, patch.object(self.module.time,'monotonic',side_effect=[0,0,1801,1801]):
             build.return_value.open.return_value = Response(b'log')
             with self.assertRaises(ValueError):
                 self.module.fetch_bytes(self.module.parse_payload({'url':URL},HOST))
