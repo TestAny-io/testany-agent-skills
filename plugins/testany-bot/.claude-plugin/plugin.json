@@ -1,6 +1,6 @@
 {
   "name": "testany-bot",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Testany 测试平台智能助手 - 支持 platform case 编写与注册、pipeline 编排、trigger 配置、execution 管理、故障诊断",
   "author": {
     "name": "Testany",

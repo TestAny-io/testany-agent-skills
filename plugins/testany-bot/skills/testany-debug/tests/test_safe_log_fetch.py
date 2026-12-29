@@ -82,7 +82,7 @@ class SafeLogTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.parse({'url':URL,'curlCommand':f"curl '{URL}&changed=1'"})
         with self.assertRaises(ValueError):
-            self.parse({'url':URL,'headers':{'sign':'A'},'curlCommand':f"curl '{URL}' -H 'sign: B'"})
+            self.parse({'url':URL,'logUrl':URL+'&changed=1','headers':{}})
 
     def test_rejects_malformed_payload(self):
         for payload in (None, [], {}, {'url':URL,'method':'POST'}, {'url':URL,'headers':['x']}, {'url':URL,'headers':{'sign':None}}):
@@ -145,6 +145,139 @@ class SafeLogTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 self.module.save_private(dest,b'new')
             self.assertEqual(dest.read_bytes(),b'log')
+
+    def test_structured_fields_win_and_curl_text_is_not_read(self):
+        for command in (f"curl -sS --connect-timeout 10 -o x '{URL}'", 'curl; touch marker'):
+            with self.subTest(command=command):
+                request = self.parse({'url':URL,'headers':{'sign':'A'},'curlCommand':command})
+                self.assertEqual(request, {'url':URL,'headers':{'sign':'A'}})
+
+    def test_current_mcp_format_for_environment_hosts(self):
+        for environment in ('env1','env-two','e'):
+            host = HOST.replace('testany.io', f'{environment}.testany.com.cn')
+            for path in ('view','artifacts'):
+                url = f'https://{host}/api/v2/logproxy/{path}?execution_id=e1'
+                new = {'method':'GET','url':url,'headers':{'X-Testany-Runtime-Proof':'p'},
+                       'curlCommand':'curl -sS -w x -o y "z"','notes':'n','expiresAt':'t'}
+                old = {'logUrl':url,'curlCommand':f"curl -s -H 'X-Operator-Id: u' '{url}'"}
+                for payload in (new, old):
+                    with self.subTest(host=host, path=path):
+                        self.assertEqual(self.module.parse_payload(payload, host)['url'], url)
+
+    def test_hosts_of_the_wrong_shape_and_other_paths_stay_refused(self):
+        uuid = '00000000-0000-4000-8000-000000000001'
+        for host in ('runtime.tr.env1.testany.com.cn', f'{uuid}.tr.env1.testany.io', f'{uuid}.tr.a.env1.testany.com.cn',
+                     f'{uuid}.env1.testany.com.cn', f'{uuid}.tr.env1.testany.com.cn.', f'{uuid}.tr.env1.testany.com.cn.evil.example',
+                     f'{uuid}.tr.-env.testany.com.cn', f'x.{uuid}.tr.env1.testany.com.cn', f'{uuid}.tr..testany.com.cn',
+                     f'{uuid}.tr.env1.example.com.cn', f'{uuid[:-1]}.tr.env1.testany.com.cn'):
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                self.module.parse_payload({'url':f'https://{host}/api/v2/logproxy/view'}, host)
+        expected = f'{uuid}.tr.env1.testany.com.cn'
+        with self.assertRaises(ValueError):
+            self.module.parse_payload({'url':f'https://{uuid}.tr.env2.testany.com.cn/api/v2/logproxy/view'}, expected)
+        for path in ('/api/v2/logproxy/internal/artifacts','/api/v2/logproxy/view/','/api/v2/tssmgmt/credential/findCredentials'):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.parse({'url':f'https://{HOST}{path}'})
+
+    def failed_fetch(self, path, status, body, seconds=0):
+        url = f'https://{HOST}/api/v2/logproxy/{path}?execution_id=e1'
+        error = self.module.urllib.error.HTTPError(url, status, 'x', {}, io.BytesIO(body))
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build, \
+                patch.object(self.module.time,'monotonic',side_effect=[0,0]+[seconds]*20):
+            build.return_value.open.side_effect = error
+            payload = Path(directory)/'payload.json'
+            payload.write_text(json.dumps({'url':url,'headers':{'X-Testany-Runtime-Proof':'FAKE_TOKEN'}}))
+            output = Path(directory)/'out'
+            stderr = io.StringIO()
+            argv = ['x','--payload',str(payload),'--expected-host',HOST,'--fetch','--output',str(output)]
+            with patch.object(sys,'argv',argv), patch.object(sys,'stderr',stderr):
+                code = self.module.main()
+            self.assertFalse(output.exists())
+        self.assertEqual(code, 3)
+        self.assertNotIn('FAKE_TOKEN', stderr.getvalue())
+        return json.loads(stderr.getvalue())
+
+    def test_failures_say_which_kind(self):
+        cases = (
+            ('view',404,b'{"code":"execution_log_not_found"}',0,'There is no log'),
+            ('view',404,b'',0,"Tell the user the status"),
+            ('artifacts',404,b'',0,'may be no artifacts'),
+            ('view',401,b'',0,'expired or was already used'),
+            ('artifacts',401,b'',61,'too slow to fetch'),
+            ('view',503,b'The runtime you selected tr1 is currently out of service',0,'runtime is offline'),
+            ('view',503,b'<html>',0,"Tell the user the status"),
+        )
+        for path,status,body,seconds,expected in cases:
+            with self.subTest(path=path,status=status,body=body):
+                result = self.failed_fetch(path,status,body,seconds)
+                self.assertEqual(result['status'], status)
+                self.assertIn(expected, result['meaning'])
+        offline = self.failed_fetch('view',503,b'{"message":"The runtime you selected tr1 is currently out of service"}')
+        self.assertEqual(offline['message'],'The runtime you selected tr1 is currently out of service')
+        self.assertEqual(self.failed_fetch('view',403,b'{"error_code":"authorization_denied","detail":"FAKE_TOKEN"}')['error_code'],'authorization_denied')
+
+    def test_unreachable_is_never_called_nothing(self):
+        error = self.module.FetchError(reason='unreachable')
+        for path in ('/api/v2/logproxy/view','/api/v2/logproxy/artifacts'):
+            text = self.module.meaning(error, path)
+            self.assertIn("can't reach the runtime", text)
+            self.assertIn("don't say that there is nothing", text)
+            self.assertNotIn('There is no log', text)
+
+    def test_connection_lost_during_download_is_a_cut_off(self):
+        class Dropped(Response):
+            def read1(self, size=-1):
+                raise ConnectionResetError('FAKE_SIGNATURE')
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build:
+            build.return_value.open.return_value = Dropped(b'')
+            output = Path(directory)/'out'
+            with self.assertRaises(self.module.FetchError) as error:
+                self.module.download(self.parse({'url':URL}), output)
+            self.assertEqual(error.exception.reason,'cut_off')
+            self.assertIn('cut off', self.module.meaning(error.exception, '/api/v2/logproxy/view'))
+            self.assertFalse(output.exists())
+
+    def test_file_is_closed_before_it_is_removed(self):
+        closed, remove, opened = [], self.module.os.unlink, self.module.open_private
+        handles = []
+        def open_and_keep(path):
+            handles.append(opened(path))
+            return handles[-1]
+        def windows_like_unlink(path):
+            closed.append(handles[-1].closed)
+            remove(path)
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build, \
+                patch.object(self.module,'open_private',open_and_keep), patch.object(self.module.os,'unlink',windows_like_unlink):
+            build.return_value.open.side_effect = OSError('down')
+            with self.assertRaises(ValueError):
+                self.module.download(self.parse({'url':URL}), Path(directory)/'out')
+        self.assertEqual(closed,[True])
+
+    def test_missing_log_code_is_matched_in_any_case(self):
+        error = self.module.FetchError(404,'EXECUTION_LOG_NOT_FOUND',reason='status')
+        self.assertIn('There is no log', self.module.meaning(error,'/api/v2/logproxy/view'))
+
+    def test_short_body_is_not_success_and_leaves_no_file(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build:
+            response = Response(b'half')
+            response.headers = {'Content-Length':'100'}
+            build.return_value.open.return_value = response
+            output = Path(directory)/'out'
+            with self.assertRaises(self.module.FetchError) as error:
+                self.module.download(self.parse({'url':URL}), output)
+            self.assertEqual(error.exception.reason,'cut_off')
+            self.assertFalse(output.exists())
+
+    def test_download_streams_into_private_file(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(self.module.urllib.request,'build_opener') as build:
+            build.return_value.open.return_value = Response(b'x'*200000)
+            output = Path(directory)/'out'
+            self.assertEqual(self.module.download(self.parse({'url':URL}), output), 200000)
+            self.assertEqual(output.stat().st_mode & 0o777,0o600)
+            self.assertEqual(build.return_value.open.call_args.kwargs['timeout'], 120)
+
+    def test_limits(self):
+        self.assertEqual((self.module.MAX_BYTES,self.module.IDLE_SECONDS,self.module.TOTAL_SECONDS),(500*1024*1024,120,1800))
 
 
 if __name__ == '__main__':

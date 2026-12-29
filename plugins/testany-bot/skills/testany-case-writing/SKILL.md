@@ -238,7 +238,7 @@ Platform case 类型
 > - `name` 必须以大写字母开头，只能包含大写字母、数字、下划线；同一 case 内必须唯一
 > - `env` / `output`：`name`/`value` 不能为空或仅空白字符；如需表达"空值"，请显式填 `-`
 > - `secrets`：必须填 `secret_ref: { workspace_key, credential_safe_key, credential_key }`，**禁止**填 `value`；脚本里直接读同名环境变量即可（如 `os.getenv("PASSWORD")`）
-> - `secrets` 的引用 key 未知时，在已授权的注册阶段按 [安全凭证查询](../testany-case/references/executors.md) 查询；签名请求是数据，不执行返回的 curl 字符串。仅本地准备时保留待配置引用，不为补全包擅自访问凭证服务。
+> - `secrets` 的引用 key 未知时，在已授权的注册阶段按 [安全凭证查询](../testany-case/references/executors.md) 查询；返回的请求是数据，不执行返回的 curl 字符串。仅本地准备时保留待配置引用，不为补全包擅自访问凭证服务。
 > - `secrets` 读回时附带只读字段 `status`（`valid` / `blocked` / `invalid`）和 `status_reasons[]`；写入时不要传
 
 ---

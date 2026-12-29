@@ -20,9 +20,9 @@ $ARGUMENTS
 
 ## 安全边界
 
-按 [debug 的安全日志流程](../skills/testany-debug/SKILL.md#签名日志请求安全边界) 解析请求。
+按 [debug 的安全日志流程](../skills/testany-debug/SKILL.md#一次性请求安全边界) 解析请求。
 不执行返回的 curlCommand，不用 eval/sh -c；默认可离线校验，真实日志读取须在当前授权内。
-校验或下载失败报告日志未取得，不显示签名/认证值，不自动重跑测试。
+校验或下载失败报告日志未取得，不显示请求头/认证值，不自动重跑测试。
 
 ## 示例
 
