@@ -14,7 +14,7 @@
 ```json
 {
   "method": "GET",
-  "url": "https://00000000-0000-4000-8000-000000000001.tr.dev.testany.com.cn/api/v2/logproxy/view?execution_id=EXAMPLE",
+  "url": "https://00000000-0000-4000-8000-000000000001.tr.env1.testany.com.cn/api/v2/logproxy/view?execution_id=EXAMPLE",
   "headers": {"X-Testany-Runtime-Proof": "EXAMPLE", "X-Request-ID": "EXAMPLE", "X-Correlation-ID": "EXAMPLE"}
 }
 ```
@@ -22,7 +22,9 @@
 字段来自当前工具响应：`url` 或 `logUrl`、可选 `headers`；也支持旧版 MCP 只给的 `curlCommand`。
 同时有 `url` 和 `headers` 时不解析 `curlCommand`；两个 URL 字段不一致则拒绝。不凭 `sign` 字段猜测认证格式。
 
-放行的部署域逐个写在脚本里（五个环境和原有的 `testany.io`、`testany.com.cn`），路径只有
+脚本按形状认主机，不列环境名：`<运行环境 UUID>.tr.<一段环境名>.testany.com.cn`，以及原有的
+`<一段>.tr.testany.io`、`<一段>.tr.testany.com.cn`。**`--expected-host` 里环境那一段，取自用户平时打开的门户地址，
+不许从返回的地址里抄。**路径只有
 `/api/v2/logproxy/view`、`/api/v2/logproxy/artifacts`，以及旧版 MCP 用的 `/api/v2/logproxy/internal/view`。
 
 curl 兼容集合（只用于没有 `headers` 的旧响应）：单个 `curl` 或 `/usr/bin/curl`、一个 HTTPS URL、GET

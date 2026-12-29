@@ -152,9 +152,9 @@ class SafeLogTests(unittest.TestCase):
                 request = self.parse({'url':URL,'headers':{'sign':'A'},'curlCommand':command})
                 self.assertEqual(request, {'url':URL,'headers':{'sign':'A'}})
 
-    def test_current_mcp_format_for_every_deployment_domain(self):
-        for domain in ('dev','qa','app','testany','ford-china'):
-            host = HOST.replace('testany.io', f'{domain}.testany.com.cn')
+    def test_current_mcp_format_for_environment_hosts(self):
+        for environment in ('env1','env-two','e'):
+            host = HOST.replace('testany.io', f'{environment}.testany.com.cn')
             for path in ('view','artifacts'):
                 url = f'https://{host}/api/v2/logproxy/{path}?execution_id=e1'
                 new = {'method':'GET','url':url,'headers':{'X-Testany-Runtime-Proof':'p'},
@@ -164,11 +164,17 @@ class SafeLogTests(unittest.TestCase):
                     with self.subTest(host=host, path=path):
                         self.assertEqual(self.module.parse_payload(payload, host)['url'], url)
 
-    def test_other_domains_and_paths_stay_refused(self):
-        for host in (HOST.replace('testany.io','evil.testany.com.cn'), HOST.replace('testany.io','dev.testany.io'),
-                     HOST.replace('testany.io','x.dev.testany.com.cn'), HOST.replace('testany.io','testany.com.cn.evil.example')):
+    def test_hosts_of_the_wrong_shape_and_other_paths_stay_refused(self):
+        uuid = '00000000-0000-4000-8000-000000000001'
+        for host in ('runtime.tr.env1.testany.com.cn', f'{uuid}.tr.env1.testany.io', f'{uuid}.tr.a.env1.testany.com.cn',
+                     f'{uuid}.env1.testany.com.cn', f'{uuid}.tr.env1.testany.com.cn.', f'{uuid}.tr.env1.testany.com.cn.evil.example',
+                     f'{uuid}.tr.-env.testany.com.cn', f'x.{uuid}.tr.env1.testany.com.cn', f'{uuid}.tr..testany.com.cn',
+                     f'{uuid}.tr.env1.example.com.cn', f'{uuid[:-1]}.tr.env1.testany.com.cn'):
             with self.subTest(host=host), self.assertRaises(ValueError):
-                self.module.parse_payload({'url':URL.replace(HOST, host)}, host)
+                self.module.parse_payload({'url':f'https://{host}/api/v2/logproxy/view'}, host)
+        expected = f'{uuid}.tr.env1.testany.com.cn'
+        with self.assertRaises(ValueError):
+            self.module.parse_payload({'url':f'https://{uuid}.tr.env2.testany.com.cn/api/v2/logproxy/view'}, expected)
         for path in ('/api/v2/logproxy/internal/artifacts','/api/v2/logproxy/view/','/api/v2/tssmgmt/credential/findCredentials'):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.parse({'url':f'https://{HOST}{path}'})

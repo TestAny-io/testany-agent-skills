@@ -15,10 +15,11 @@ import urllib.request
 
 # Exact paths only. The internal view path stays for environments that still run the previous MCP release.
 ALLOWED_PATHS = ('/api/v2/logproxy/view', '/api/v2/logproxy/artifacts', '/api/v2/logproxy/internal/view')
-# Every deployment domain is listed; never widen this to "anything under testany.com.cn".
-DOMAINS = ('testany.io', 'testany.com.cn', 'dev.testany.com.cn', 'qa.testany.com.cn', 'app.testany.com.cn',
-           'testany.testany.com.cn', 'ford-china.testany.com.cn')
-HOST_RE = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.tr\.(?:%s)\Z' % '|'.join(map(re.escape, DOMAINS)))
+# Hosts are recognised by shape, so no environment is named here. The caller's --expected-host is the real
+# gate: its environment label must come from the portal address the user normally opens, never from the response.
+_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+_UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+HOST_RE = re.compile(r'(?:%s\.tr\.testany\.(?:io|com\.cn)|%s\.tr\.%s\.testany\.com\.cn)\Z' % (_LABEL, _UUID, _LABEL))
 MAX_BYTES = 500*1024*1024
 IDLE_SECONDS = 120
 TOTAL_SECONDS = 1800
